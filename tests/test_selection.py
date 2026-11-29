@@ -163,3 +163,27 @@ def test_the_tags_follow_the_order(tmp_path, capsys):
     write(tmp_path, "b.py")
     selection.main(["--sources", str(tmp_path), "--order", "b a"])
     assert capsys.readouterr().out.split() == ["P:b", "P:a"]
+
+
+def test_the_course_list_releases_a_silent_header(tmp_path):
+    source = write(tmp_path, "a.py")
+    assert selection.has_solution(source, default=False, released=["a"])
+    assert not selection.has_solution(source, default=False, released=["b"])
+
+
+def test_a_header_wins_over_the_course_list(tmp_path):
+    held = write(tmp_path, "held.py", solution="no")
+    assert not selection.has_solution(held, default=False, released=["held"])
+
+
+def test_the_course_list_comes_from_the_command_line(tmp_path, capsys):
+    write(tmp_path, "01-first.py")
+    write(tmp_path, "02-second.py")
+    selection.main(
+        ["--sources", str(tmp_path), "--solutions", "02-second", "--format", "tags"]
+    )
+    assert capsys.readouterr().out.split() == [
+        "P:01-first",
+        "P:02-second",
+        "S:02-second",
+    ]

@@ -210,6 +210,7 @@ def build(
     solution_label: str = "Solution",
     solution_colab_label: str = "Solution (Colab)",
     solutions_default: bool = True,
+    solutions: str | list[str] | None = None,
     colab_url_prefix: str | None = None,
     order: str | list[str] | None = None,
     exclude: str | list[str] | None = None,
@@ -225,6 +226,8 @@ def build(
     # `exclude`: held back by the build itself (tp.mk's DEV, outside the
     # development build), whatever the headers say.
     excluded = set(exclude.split() if isinstance(exclude, str) else exclude or ())
+    # `solutions`: the corrigés the course releases (tp.mk's SOLUTIONS).
+    released = selection.parse_order(solutions)
     practicals = []
     for source in selection.sources(sources_dir, order):
         if not selection.is_published(source) or source.stem in excluded:
@@ -240,7 +243,7 @@ def build(
                 )
             )
         if solution_subdir and selection.has_solution(
-            source, default=solutions_default
+            source, default=solutions_default, released=released
         ):
             files.append(
                 {
@@ -267,7 +270,9 @@ def build(
             solution_label=exercises_solution_label,
             solution_subdir=solution_subdir
             if solution_subdir
-            and selection.has_solution(source, default=solutions_default)
+            and selection.has_solution(
+                source, default=solutions_default, released=released
+            )
             else None,
         )
         first_solution = next(
@@ -369,6 +374,12 @@ def main(argv: list[str] | None = None) -> int:
         "releases it (the course's PUBLISH_SOLUTIONS); a header always wins",
     )
     parser.add_argument(
+        "--solutions",
+        default="",
+        help="the practicals whose corrigé the course releases, as source names "
+        "separated by blanks (the course's SOLUTIONS); a header always wins",
+    )
+    parser.add_argument(
         "--exercises-dir",
         type=Path,
         help="directory of the Typst exercise sheets (<name>.typ); a practical "
@@ -449,6 +460,7 @@ def main(argv: list[str] | None = None) -> int:
         solution_label=args.solution_label,
         solution_colab_label=args.solution_colab_label,
         solutions_default=args.solutions_default == "yes",
+        solutions=args.solutions,
         colab_url_prefix=colab_url_prefix,
         exercises_dir=args.exercises_dir,
         exercises_subdir=args.exercises_subdir.strip("/"),

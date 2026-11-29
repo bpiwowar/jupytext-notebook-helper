@@ -129,6 +129,10 @@ SOLUTION_ZIP      := $(DESTDIR_TP)/tp-mycourse-uv-solution.zip
 PUBLISH_SOLUTIONS := no                               # yes once released
 ```
 
+`SOLUTIONS` names the practicals released one by one, when the course keeps
+that outside the sources (e.g. `SOLUTIONS := $(shell ... course.yaml)`): a
+silent header then means yes for those, whatever `PUBLISH_SOLUTIONS` says.
+
 - `make solution` builds the corrigés that are released, and `SOLUTION_ZIP`
   carries exactly those — an archive named after the solutions never holds one
   that is not out yet. Use `make teacher` to read a corrigé you have not

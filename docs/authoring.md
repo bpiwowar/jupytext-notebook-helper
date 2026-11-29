@@ -53,7 +53,7 @@ whether its corrigé goes with it:
 | key | default | what it gates |
 |-----|---------|---------------|
 | `publish` | yes | the student notebooks, the bundle, `index.html`, the manifest, `rsync`, `publish-git` |
-| `solution` | `PUBLISH_SOLUTIONS` | the corrigé of *this* practical: built by `make solution`, carried by `SOLUTION_ZIP`, listed and deployed |
+| `solution` | `SOLUTIONS`, then `PUBLISH_SOLUTIONS` | the corrigé of *this* practical: built by `make solution`, carried by `SOLUTION_ZIP`, listed and deployed |
 
 `publish: no` holds a practical back without shelving it: the teacher
 notebooks are still built and `make check` still runs it, so a practical you
@@ -67,6 +67,12 @@ course](course-setup.md#a-second-bundle-with-the-solutions)) is only what a
 header that says nothing means. A header always wins, so one corrigé can go
 out early (`solution: yes`) or stay back when the rest are released
 (`solution: no`). An unpublished practical never releases a corrigé.
+
+A course that keeps its schedule outside the sources (a file shared with its
+slides, as it may keep `ORDER` and `DEV`) names the released corrigés there
+instead: `SOLUTIONS`, source names separated by blanks, means yes for a silent
+header of those practicals, whatever `PUBLISH_SOLUTIONS` says. A header still
+wins.
 
 `make show-selection` prints the resulting lists.
 

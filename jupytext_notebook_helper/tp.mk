@@ -47,7 +47,9 @@
 #     solution: yes   its corrigé is released; `solution: no` holds it back
 # PUBLISH_SOLUTIONS (default no) is what a header that says nothing means, so a
 # course still releases every corrigé at once by flipping it — and a single one
-# early by writing `solution: yes` in that practical alone. `make show-selection`
+# early by writing `solution: yes` in that practical alone. A course that keeps
+# its schedule elsewhere names the released ones there instead: SOLUTIONS, a
+# header that says nothing then means yes for those. `make show-selection`
 # prints the result. Whatever is not released stays off the server: `make rsync`
 # keeps $(SOLUTION_ZIP) and $(SOLUTION_DIR) away, and `make manifest` does not
 # list them. Both only concern files that live under $(DESTDIR_TP) — the
@@ -147,6 +149,10 @@ SOLUTION_ZIP          ?=
 # when its source's header does not say. A header always wins, so a practical
 # can be released alone (`solution: yes`) or held back (`solution: no`).
 PUBLISH_SOLUTIONS     ?= no
+# The practicals whose corrigé is released, as source names separated by
+# blanks: what their header means when it says nothing (a header still wins).
+# For a course that keeps its schedule outside the sources, as ORDER and DEV.
+SOLUTIONS             ?=
 # The index page handed to the students, at the root of $(DESTDIR_TP) — see the
 # `index` target below. INDEX_TITLE is the switch: empty means no page.
 INDEX_TITLE           ?=
@@ -244,8 +250,10 @@ NAMES         := $(patsubst $(SOURCES_DIR)/%.py,%,$(PY_NOTEBOOKS))
 # `check` cover every source, published or not. A practical held back must not
 # be a practical left to rot.
 ORDER_ARGS = $(if $(strip $(ORDER)),--order "$(strip $(ORDER))")
+SOLUTIONS_ARGS = $(if $(strip $(SOLUTIONS)),--solutions "$(strip $(SOLUTIONS))")
 SELECT := $(PYTHON) python -m jupytext_notebook_helper.selection \
-	--sources $(SOURCES_DIR) $(ORDER_ARGS) --solutions-default $(if $(SOLUTIONS_PUBLISHED),yes,no)
+	--sources $(SOURCES_DIR) $(ORDER_ARGS) $(SOLUTIONS_ARGS) \
+	--solutions-default $(if $(SOLUTIONS_PUBLISHED),yes,no)
 SELECTION       := $(shell $(SELECT) --format tags)
 PUBLISHED_NAMES := $(patsubst P:%,%,$(filter P:%,$(SELECTION)))
 SOLUTION_NAMES  := $(patsubst S:%,%,$(filter S:%,$(SELECTION)))
@@ -561,7 +569,8 @@ show-selection:
 	@echo
 	@echo "  publish: no  in a source's header keeps it out (it is still built"
 	@echo "  for the teacher and still run by 'make check'); solution: yes|no"
-	@echo "  overrides PUBLISH_SOLUTIONS (now: $(PUBLISH_SOLUTIONS)) for that one."
+	@echo "  overrides SOLUTIONS (now: $(or $(strip $(SOLUTIONS)),none)) and"
+	@echo "  PUBLISH_SOLUTIONS (now: $(PUBLISH_SOLUTIONS)) for that one."
 
 # ---- check-raw: run each source as a plain script (imports the full src/ ----
 # module). Faster and looser than `check`; handy for early debugging, but it
@@ -1214,7 +1223,7 @@ MANIFEST_BUNDLE_ARGS := \
 MANIFEST_SOLUTION_ARGS = --solution-subdir "$(SOLUTION_REL_DIR)" \
 	--solution-label "$(MANIFEST_SOLUTION_LABEL)" \
 	--solution-colab-label "$(MANIFEST_SOLUTION_COLAB_LABEL)" \
-	--solutions-default $(if $(SOLUTIONS_PUBLISHED),yes,no)
+	--solutions-default $(if $(SOLUTIONS_PUBLISHED),yes,no) $(SOLUTIONS_ARGS)
 
 MANIFEST_EXERCISES_ARGS = --exercises-dir "$(EXERCISES_DIR)" \
 	--exercises-subdir "$(EXERCISES_SUBDIR)" \
@@ -1413,8 +1422,8 @@ Build
 What is handed out
   show-selection   which practicals are published, and which release their
                    corrigé — from each source's own header ('publish:',
-                   'solution:'), with PUBLISH_SOLUTIONS (now: $(PUBLISH_SOLUTIONS)) as the
-                   default for a header that says nothing.$(if $(HELD_BACK_NAMES),
+                   'solution:'), with SOLUTIONS, then PUBLISH_SOLUTIONS (now: $(PUBLISH_SOLUTIONS)),
+                   as the default for a header that says nothing.$(if $(HELD_BACK_NAMES),
                    Held back right now: $(HELD_BACK_NAMES).)
 
 Check the sources (run them as scripts, pass/fail)

@@ -20,12 +20,17 @@ its own header rather than in a list somewhere else that rots::
     the index page, the manifest and ``rsync``. A source that says *no* is
     still built for the teacher and still run by ``make check`` — holding a
     practical back must not let it rot.
-``solution`` (default: the course's ``PUBLISH_SOLUTIONS``)
+``solution`` (default: the course's ``SOLUTIONS``, then ``PUBLISH_SOLUTIONS``)
     Whether its corrigé is released. The header always wins over the course
     default, so a single practical can be released early (``solution: yes``
     under ``PUBLISH_SOLUTIONS := no``) or held back (``solution: no`` under
     ``PUBLISH_SOLUTIONS := yes``). An unpublished practical never releases a
     corrigé, whatever its header says.
+
+A course that keeps its schedule outside the sources (a file shared with its
+slides) may say there which corrigés are out: ``SOLUTIONS`` in ``tp.mk``,
+``--solutions`` here, names the practicals whose corrigé is released — what a
+header that says nothing means for them, whatever ``PUBLISH_SOLUTIONS`` says.
 
 ``tp.mk`` reads both lists in one go at parse time (``--format tags``), and
 ``make show-selection`` prints them for a human.
@@ -100,8 +105,13 @@ def is_published(source: Path) -> bool:
     return flag(source, PUBLISH_KEY, default=True)
 
 
-def has_solution(source: Path, *, default: bool) -> bool:
-    """Whether its corrigé is released; never for an unpublished practical."""
+def has_solution(source: Path, *, default: bool, released: Iterable[str] = ()) -> bool:
+    """Whether its corrigé is released; never for an unpublished practical.
+
+    ``released``: the names the course releases the corrigé of (``SOLUTIONS``)
+    — for them, a silent header means yes.
+    """
+    default = default or source.stem in set(released)
     return is_published(source) and flag(source, SOLUTION_KEY, default=default)
 
 
@@ -147,14 +157,16 @@ def select(
     *,
     solutions_default: bool,
     order: Optional[str | Sequence[str]] = None,
+    released: Optional[str | Sequence[str]] = None,
 ) -> Tuple[List[Path], List[Path]]:
     """The published sources, and those releasing their corrigé."""
+    released_names = parse_order(released)
     published, solutions = [], []
     for source in sources(sources_dir, order):
         if not is_published(source):
             continue
         published.append(source)
-        if has_solution(source, default=solutions_default):
+        if has_solution(source, default=solutions_default, released=released_names):
             solutions.append(source)
     return published, solutions
 
@@ -175,6 +187,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default="no",
         help="whether a source whose header says nothing releases its corrigé "
         "(the course's PUBLISH_SOLUTIONS; default: no)",
+    )
+    parser.add_argument(
+        "--solutions",
+        default="",
+        help="the practicals whose corrigé the course releases, as source names "
+        "separated by blanks (the course's SOLUTIONS); a header still wins",
     )
     parser.add_argument(
         "--order",
@@ -226,6 +244,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         args.sources,
         solutions_default=args.solutions_default == "yes",
         order=args.order,
+        released=args.solutions,
     )
     published_stems = set(_stems(published))
     held_back = [source for source in all_sources if source.stem not in published_stems]

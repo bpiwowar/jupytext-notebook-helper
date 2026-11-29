@@ -439,6 +439,21 @@ def test_manifest_lists_the_solutions_only_once_published(tmp_path):
     } in released["practicals"][0]["files"]
 
 
+def test_solutions_releases_the_corriges_it_names(tmp_path):
+    import json
+
+    course = _course(tmp_path, names=("tp1", "tp2"), makefile_head=SOLUTION_MAKEFILE)
+
+    _make(course, "manifest", "MANIFEST=out.json", "SOLUTIONS=tp2")
+    files = {
+        p["id"]: p["files"]
+        for p in json.loads((course / "out.json").read_text())["practicals"]
+    }
+    assert not any(f.get("solution") for f in files["tp1"])
+    assert any(f.get("solution") for f in files["tp2"])
+    assert '--include "/solution/**"' in _rsync_line(course, "SOLUTIONS=tp2")
+
+
 # --------------------------------------------------------------------------
 # what is handed out: the sources' own `publish:` / `solution:` headers
 # --------------------------------------------------------------------------
