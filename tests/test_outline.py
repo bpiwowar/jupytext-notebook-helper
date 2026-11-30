@@ -141,3 +141,24 @@ def test_main_colours_on_request(tmp_path, capsys):
     write(tmp_path, "dpo.py", "# %%\nprint(1)\n")
     assert outline.main(["--sources", str(tmp_path), "--color", "always"]) == 0
     assert "\033[1;36mdpo\033[0m" in capsys.readouterr().out
+
+
+def test_extract_items_records_source_lines(tmp_path):
+    source = write(tmp_path, "lora-sft.py", SOURCE)
+    lines = [item.line for item in outline.extract_items(source)]
+    assert lines == [2, 5, 8, 11, 14, 19, 20, 25]
+
+
+def test_coloured_outline_links_to_the_source_in_vscode(tmp_path, capsys):
+    source = write(tmp_path, "lora-sft.py", SOURCE)
+    assert outline.main(["--sources", str(tmp_path), "--color", "always"]) == 0
+    out = capsys.readouterr().out
+    url = f"vscode://file{source.resolve().as_posix()}"
+    assert f"\033]8;;{url}:1\033\\" in out
+    assert f"\033]8;;{url}:5\033\\" in out
+
+
+def test_plain_outline_has_no_links(tmp_path, capsys):
+    write(tmp_path, "lora-sft.py", SOURCE)
+    assert outline.main(["--sources", str(tmp_path), "--color", "never"]) == 0
+    assert "\033]8" not in capsys.readouterr().out

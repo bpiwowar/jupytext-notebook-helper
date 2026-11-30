@@ -24,8 +24,10 @@ lecture each one belongs to. FILE is JSON, a list of groups in order::
 
 A source no group names comes last, under "Other practicals".
 
-On a terminal (and unless NO_COLOR is set) the output is coloured;
-``--color always|never`` forces it either way.
+On a terminal (and unless NO_COLOR is set) the output is coloured, and
+each notebook name, header and task is a hyperlink (OSC 8) opening the source
+at that line in VS Code (``vscode://file/<path>:<line>``);
+``--color always|never`` forces both either way.
 
 This reads the sources only: no notebook is built, so — like ``manifest`` —
 it is cheap enough to run at any time, e.g. to review a practical's shape
@@ -68,6 +70,16 @@ class Style:
     task: str = ""
     dim: str = ""
     reset: str = ""
+    #: wrap names, headers and tasks in VS Code hyperlinks (OSC 8)
+    links: bool = False
+
+    def link(self, text: str, path: Path | None, line: int = 1) -> str:
+        """`text` as a terminal hyperlink to `path:line` in VS Code."""
+        if not self.links or path is None:
+            return text
+        target = path.resolve().as_posix()  # "/Users/…", or "C:/…" on Windows
+        url = f"vscode://file/{target.lstrip('/')}:{max(line, 1)}"
+        return f"\033]8;;{url}\033\\{text}\033]8;;\033\\"
 
 
 PLAIN = Style()
@@ -78,6 +90,7 @@ COLOR = Style(
     task="\033[32m",
     dim="\033[2m",
     reset="\033[0m",
+    links=True,
 )
 
 
@@ -118,38 +131,70 @@ class Item:
     kind: str  # "header", "student" or "assert"
     level: int  # header depth (1-6); unused for "student"/"assert"
     text: str
+    line: int = 0  # 1-based line in the source file (0: not found)
+
+
+def locate(source: Path, items: list[tuple[Item, str]]) -> list[Item]:
+    """Set each item's line: the next source line containing its own text.
+
+    jupytext drops line numbers, but the items come in document order and
+    each one's (stripped) cell line appears verbatim in the file — a
+    Markdown line behind its ``# `` comment prefix — so a forward scan
+    finds them.
+    """
+    lines = source.read_text(encoding="utf-8").splitlines()
+    position = 0
+    for item, needle in items:
+        for index in range(position, len(lines)):
+            if needle in lines[index]:
+                item.line = index + 1
+                position = index + 1
+                break
+    return [item for item, _ in items]
 
 
 def extract_items(source: Path) -> list[Item]:
     """The headers and student markers of one source, in document order."""
     document = jupytext.read(source, fmt="py:percent")
-    items: list[Item] = []
+    items: list[tuple[Item, str]] = []  # each with the cell line it came from
     for cell in document["cells"]:
         lines = cell.get("source", "").split("\n")
         if cell["cell_type"] == "markdown":
             for line in lines:
                 if m := RE_ATX_HEADER.match(line):
-                    items.append(Item("header", len(m.group(1)), m.group(2)))
+                    item = Item("header", len(m.group(1)), m.group(2))
+                    items.append((item, line.strip()))
         else:
             for line in lines:
                 if m := RE_PRINT_HEADER.match(line):
-                    items.append(Item("header", PRINT_HEADER_LEVEL, m.group(1)))
+                    item = Item("header", PRINT_HEADER_LEVEL, m.group(1))
                 elif m := RE_STUDENT_START.match(line):
-                    items.append(Item("student", 0, m.group(1) or "(no description)"))
+                    item = Item("student", 0, m.group(1) or "(no description)")
                 elif m := RE_ASSERT.match(line):
-                    items.append(Item("assert", 0, m.group(1).strip()))
-    return items
+                    item = Item("assert", 0, m.group(1).strip())
+                else:
+                    continue
+                items.append((item, line.strip()))
+    return locate(source, items)
 
 
 def format_outline(
-    name: str, items: list[Item], style: Style = PLAIN, optional: bool = False
+    name: str,
+    items: list[Item],
+    style: Style = PLAIN,
+    optional: bool = False,
+    source: Path | None = None,
 ) -> str:
-    """Render one source's outline as indented text."""
+    """Render one source's outline as indented text.
+
+    With `source` (and a style with links), names, headers and tasks link to
+    their line in it.
+    """
     st = style
     headers = sum(1 for item in items if item.kind == "header")
     tasks = sum(1 for item in items if item.kind == "student")
     lines = [
-        f"{st.name}{name}{st.reset}"
+        st.link(f"{st.name}{name}{st.reset}", source)
         + (" (optional)" if optional else "")
         + f" {st.dim}({headers} headers, {tasks} student tasks){st.reset}"
     ]
@@ -161,13 +206,16 @@ def format_outline(
             indent = "  " * (item.level - 1)
             bold = st.header if item.level <= 2 else ""
             reset = st.reset if bold else ""
-            lines.append(f"{indent}{bold}{'#' * item.level} {item.text}{reset}")
+            text = f"{bold}{'#' * item.level} {item.text}{reset}"
+            lines.append(indent + st.link(text, source, item.line))
         elif item.kind == "student":
             indent = "  " * current_level
-            lines.append(f"{indent}{st.task}- [ ] {item.text}{st.reset}")
+            text = f"{st.task}- [ ] {item.text}{st.reset}"
+            lines.append(indent + st.link(text, source, item.line))
         else:  # "assert"
             indent = "  " * (current_level + 1)
-            lines.append(f"{indent}{st.dim}assert: {item.text}{st.reset}")
+            text = f"{st.dim}assert: {item.text}{st.reset}"
+            lines.append(indent + st.link(text, source, item.line))
     return "\n".join(lines)
 
 
@@ -190,6 +238,7 @@ def format_groups(
                 extract_items(by_name[name]),
                 style,
                 optional=name in group.optional,
+                source=by_name[name],
             )
             for name in names
         )
@@ -244,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
         text = format_groups(sources, read_groups(args.groups), style)
     else:
         text = "\n\n".join(
-            format_outline(source.stem, extract_items(source), style)
+            format_outline(source.stem, extract_items(source), style, source=source)
             for source in sources
         )
     text = text + "\n" if text else ""
